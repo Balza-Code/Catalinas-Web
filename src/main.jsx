@@ -21,8 +21,11 @@ import ClientDirectory from './pages/ClientDirectory.jsx';
 import InvestmentCalculator from './components/InvestmentCalculator.jsx';
 import ProductionPanel from './pages/ProductionPanel.jsx';
 import FinancialDashboard from './components/FinancialDashboard.jsx';
+import ProductivityPage from './pages/ProductivityPage.jsx';
 import Home from './pages/Home.jsx';
 import { HashRouter } from 'react-router-dom';
+
+import { NotificationProvider } from './context/NotificationContext.jsx';
 
 const protectedRoutes = {
   path: 'admin',
@@ -39,7 +42,8 @@ const protectedRoutes = {
     { path: 'finanzas', element: <FinancialDashboard/> },
     { path: 'calculadora', element: <InvestmentCalculator/> },
     { path: 'pos', element: <POS/> },
-    { path: 'produccion', element: <ProductionPanel/> }
+    { path: 'produccion', element: <ProductionPanel/> },
+    { path: 'productividad', element: <ProductivityPage/> }
   ]
 }
 
@@ -71,7 +75,9 @@ createRoot(document.getElementById('root')).render(
   <StrictMode>
     <AuthProvider>
       <ModalProvider>
-        <RouterProvider router={router} />
+        <NotificationProvider>
+          <RouterProvider router={router} />
+        </NotificationProvider>
       </ModalProvider>
     </AuthProvider>
   </StrictMode>,

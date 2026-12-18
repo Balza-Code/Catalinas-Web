@@ -25,7 +25,7 @@ const CustomerLayout = () => {
           <h1 className="text-lg font-black text-slate-800 tracking-tight">Bienvenido, {user?.nombre}</h1>
         </header>
 
-        <div className="flex-1 w-full p-2 md:p-6">
+        <div className="flex-1 w-full p-2 pb-24 md:p-6 md:pb-6">
           <Outlet />
         </div>
       </main>

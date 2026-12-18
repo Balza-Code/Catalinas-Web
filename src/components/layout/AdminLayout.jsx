@@ -6,6 +6,7 @@ import { MobileHeader } from "../MobileHeader";
 import { MobileBottomNav } from "../MobileBottomNav";
 import { useModal } from "../../context/ModalContext";
 import ExpenseForm from "../ExpenseForm";
+import NotificationBell from "../NotificationBell";
 
 function AdminLayout() {
   const { token, user, logout } = useContext(AuthContext);
@@ -46,15 +47,18 @@ function AdminLayout() {
       <main className="flex-1 w-full flex flex-col mb-24 md:mb-0 md:ml-64">
         <MobileHeader logout={logout} />
         {token && (
-          <header className="hidden md:flex w-full h-16 bg-surface-card border-b border-surface-border items-center justify-between px-6 sticky top-0 shadow-sm">
+          <header className="hidden md:flex w-full h-16 bg-surface-card border-b border-surface-border items-center justify-between px-6 sticky top-0 z-40 shadow-sm">
             <h1 className="text-lg font-black text-slate-800 tracking-tight">Bienvenido, {user?.nombre}</h1>
-            <button
-              type="button"
-              onClick={openExpenseModal}
-              className="bg-brand-50 text-brand-700 border border-brand-200 font-bold px-4 py-2 rounded-button flex items-center gap-2 hover:bg-brand-100 transition-colors shadow-sm text-sm"
-            >
-              ➖ Registrar Gasto
-            </button>
+            <div className="flex items-center gap-3">
+              <NotificationBell />
+              <button
+                type="button"
+                onClick={openExpenseModal}
+                className="bg-brand-50 text-brand-700 border border-brand-200 font-bold px-4 py-2 rounded-button flex items-center gap-2 hover:bg-brand-100 transition-colors shadow-sm text-sm"
+              >
+                ➖ Registrar Gasto
+              </button>
+            </div>
           </header>
         )}
 
@@ -71,7 +75,7 @@ function AdminLayout() {
           </div>
         )}
 
-        <div className="flex-1 w-full p-2 md:p-6">
+        <div className="flex-1 w-full p-2 pb-24 md:p-6 md:pb-6">
           <Outlet />
         </div>
       </main>

@@ -16,6 +16,7 @@ export const SideBar = ({ logout }) => {
     { id: 'Punto de Venta POS', icon: PosIcon, path: '/admin/pos' },
     { id: 'Calculadora', icon: SalesIcon, path: '/admin/calculadora' },
     { id: 'Producción', icon: BoardIcon, path: '/admin/produccion' },
+    { id: 'Productividad & Metas', icon: SalesIcon, path: '/admin/productividad' },
   ];
 
   return (

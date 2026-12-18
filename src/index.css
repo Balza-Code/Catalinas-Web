@@ -3,6 +3,17 @@
 
 /* 2. Definición del Design System */
 @theme {
+  /* Paleta landing cálida */
+  --bg-cream: #FDF8EC;
+  --accent-chocolate: #5A3825;
+  --accent-chocolate-2: #8B4513;
+  --card-cream: #FFF9F0;
+  --card-opaque: rgba(255,249,240,0.9);
+
+  /* Tipografías */
+  --font-heading: 'Playfair Display', Georgia, serif;
+  --font-ui: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;
+
   /* Paleta de la Marca (Tonos cálidos / horneado) */
   --color-brand-50: #fffbeb;
   --color-brand-100: #fef3c7;
@@ -28,7 +39,13 @@
 /* 3. Ajustes globales base (Opcional pero recomendado) */
 @layer base {
   body {
-    background-color: var(--color-surface-bg);
+    background-color: var(--bg-cream);
     color: #1e293b; /* slate-800 */
+    font-family: var(--font-ui);
+  }
+
+  h1,h2,h3,h4,h5,h6 {
+    font-family: var(--font-heading);
+    color: var(--accent-chocolate);
   }
 }
