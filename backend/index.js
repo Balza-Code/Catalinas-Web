@@ -13,43 +13,35 @@ import productionRoutes from './routers/productionRoutes.js';
 import botRoutes from './routers/botRoutes.js';
 
 
-// 2. Crear una instancia de la aplicación express
-const app = express();
+import { createServer } from 'http';
+import { initSocket } from './services/socketService.js';
 
-app.use(cors()); // <-- Usar Cors (¿Ponerlo antes de las rutas!)
+// 2. Crear una instancia de la aplicación express e HTTP Server para WebSockets
+const app = express();
+const httpServer = createServer(app);
+
+// Inicializar Socket.IO
+initSocket(httpServer);
+
+app.use(cors()); // <-- Usar Cors (¡Ponerlo antes de las rutas!)
 
 // 3. Definir un puerto para que el servidor escuche
-// Usa una variable de entorno si está disponible, o el puerto 4000 por defecto
 const PORT = process.env.PORT || 4000;
 
 // ---Nuevos Cambios---
-// 1. Middelware para que express entienda JSON
-// Esto es muy imporatne. permite que tu servidor reciba datos JSON en las peticiones
+// 1. Middleware para que express entienda JSON
 app.use(express.json({limit: '10mb'}));
 app.use(express.urlencoded({ limit: '10mb', extended: true }));
 
 // 2. Importar las rutas
-// 2. Usar las rutas
-// Montamos el router que maneja /api/catalinas
 app.use('/api/catalinas', catalinaRoutes);
-// 3. (Hecho arriba) El router monta las rutas en /api/catalinas
-// ---Fin de los cambios
-
-app.use('/api/orders', router)
-
+app.use('/api/orders', router);
 app.use('/api/auth', authRoutes);
-
 app.use('/api/admin', adminRoutes);
 app.use('/api/expenses', expenseRoutes);
 app.use('/api/production', productionRoutes);
 app.use('/api/bot', botRoutes);
 
-
-
-// Ayuda al desarrollador si accidentalmente este archivo se ejecuta en un entorno
-// donde `process` no existe (por ejemplo: en el navegador). En Node `process`
-// siempre existe, así que esto indica que el archivo se está utilizando en el
-// lugar equivocado.
 if (typeof process === 'undefined') {
   console.error('La variable global `process` no está definida. Asegúrate de ejecutar este archivo con Node.js (ej: node backend/index.js), no en el navegador.');
 }
@@ -59,15 +51,12 @@ if (!process.env.MONGO_URI) {
 }
 
 // ---Nuevo Código de conexión---
-// a. Conectar a la base de datos MongoDB
-// a. Conectar a la base de datos MongoDB (si está configurada)
 if (process.env.MONGO_URI) {
   mongoose.connect(process.env.MONGO_URI)
     .then(() => {
       console.log('Conectado a MongoDB Atlas');
-      // Solo después de una conexion exitosa, ponemos el servidor a escuchar
-      app.listen(PORT, () => {
-        console.log(`Servidor corriendo en el puerto ${PORT}`);
+      httpServer.listen(PORT, () => {
+        console.log(`Servidor corriendo en el puerto ${PORT} con WebSockets (Socket.IO) habilitados 🚀`);
       });
     })
     .catch((error) => {
@@ -76,8 +65,8 @@ if (process.env.MONGO_URI) {
     });
 } else {
   console.warn('ADVERTENCIA: `MONGO_URI` no está definida. Iniciando servidor sin conexión a MongoDB.');
-  app.listen(PORT, () => {
-    console.log(`Servidor corriendo en el puerto ${PORT}`);
+  httpServer.listen(PORT, () => {
+    console.log(`Servidor corriendo en el puerto ${PORT} con WebSockets (Socket.IO) habilitados 🚀`);
   });
 }
 
