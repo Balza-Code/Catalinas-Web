@@ -25,6 +25,12 @@ export const getAuthHeaders = (isFormData = false) => {
   return headers
 };
 
+const emitOrdersChanged = () => {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("orders:changed"));
+  }
+};
+
 export const getOrders = async () => {
   const response = await fetch(API_URL, {
     headers: getAuthHeaders(),
@@ -48,7 +54,9 @@ export const createOrder = async (orderData) => {
     body: JSON.stringify(orderData),
   });
   if (!response.ok) throw new Error("Error al crear el pedido");
-  return await response.json();
+  const createdOrder = await response.json();
+  emitOrdersChanged();
+  return createdOrder;
 };
 
 export const updateOrder = async (id, updateData) => {
@@ -67,7 +75,9 @@ export const updateOrder = async (id, updateData) => {
     }
     throw new Error(errMsg);
   }
-  return await response.json();
+  const updatedOrder = await response.json();
+  emitOrdersChanged();
+  return updatedOrder;
 };
 
 // Funcion Especial
@@ -82,7 +92,9 @@ export const uploadReceipt = async (orderId, formData) => {
     body: formData
   });
   if (!response.ok) throw new Error('Error al subir el comprobante');
-  return await response.json();
+  const updatedOrder = await response.json();
+  emitOrdersChanged();
+  return updatedOrder;
 };
 
 export const deleteOrder = async (id) => {
@@ -100,5 +112,7 @@ export const deleteOrder = async (id) => {
     }
     throw new Error(errMsg);
   }
-  return await response.json();
+  const result = await response.json();
+  emitOrdersChanged();
+  return result;
 };
