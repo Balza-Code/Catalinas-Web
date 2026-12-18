@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import Modal from '../components/Modal';
+import BakingAssistant from '../components/BakingAssistant';
 import BoardIcon from '../components/icons/BoardIcon';
 import AddIcon from '../components/icons/AddIcon';
 import HistoryIcon from '../components/icons/HistoryIcon';
@@ -364,6 +365,18 @@ export default function ProductionPanel() {
         </div>
       </div>
 
+      <BakingAssistant
+        activeBatch={activeBatches[0] || null}
+        onRegisterInventory={() => {
+          if (!activeBatches[0]) {
+            showToast('No hay una tanda activa para registrar.', 'error');
+            return;
+          }
+          setClosingBatch(activeBatches[0]);
+          setRealQty(String(activeBatches[0].cantidadEsperada));
+        }}
+      />
+
       {/* Tandas Activas */}
       <section>
         <h2 className="flex items-center gap-2 text-sm font-bold text-brand-900 mb-3">
@@ -502,7 +515,7 @@ export default function ProductionPanel() {
               <button
                 onClick={handleStartBatch}
                 disabled={startLoading}
-                className="flex-[2] py-2.5 bg-brand-500 text-white font-bold rounded-button hover:bg-brand-600 transition-all text-sm disabled:opacity-60"
+                className="flex-2 py-2.5 bg-brand-500 text-white font-bold rounded-button hover:bg-brand-600 transition-all text-sm disabled:opacity-60"
               >
                 {startLoading ? 'Iniciando…' : '🔥 Iniciar Tanda'}
               </button>
@@ -558,7 +571,7 @@ export default function ProductionPanel() {
               <button
                 onClick={handleCloseBatch}
                 disabled={closeLoading}
-                className="flex-[2] py-3 bg-brand-500 text-white font-bold rounded-button hover:bg-brand-600 transition-all text-sm disabled:opacity-60"
+                className="flex-2 py-3 bg-brand-500 text-white font-bold rounded-button hover:bg-brand-600 transition-all text-sm disabled:opacity-60"
               >
                 {closeLoading ? 'Guardando…' : '✅ Confirmar y Actualizar Inventario'}
               </button>
