@@ -3,6 +3,7 @@ import streamifier from "streamifier";
 import bcrypt from "bcryptjs";
 import Order from "../models/order.js";
 import User from "../models/user.js";
+import { emitNewOrder, emitReceiptUploaded, emitOrderStatusChanged } from "../services/socketService.js";
 
 const { v2: cloudinaryV2 } = cloudinary;
 
@@ -90,6 +91,7 @@ export async function createOrder(req, res) {
 
     const nuevoPedido = new Order(orderData);
     await nuevoPedido.save();
+    emitNewOrder(nuevoPedido);
     res.status(201).json(nuevoPedido);
   } catch (error) {
     res.status(400).json({ mensaje: "Error al crear el pedido", error });
@@ -154,6 +156,7 @@ export async function updateOrder(req, res) {
     if (!pedidoActualizado) {
       return res.status(404).json({ mensaje: "Pedido no encontrado" });
     }
+    emitOrderStatusChanged(pedidoActualizado);
     res.json(pedidoActualizado);
   } catch (error) {
     res.status(500).json({ mensaje: "Error al actualizar el pedido", error });
@@ -210,6 +213,7 @@ export async function uploadReceipt(req, res) {
       if (!pedidoEfectivo) {
         return res.status(404).json({ mensaje: "Pedido no encontrado" });
       }
+      emitReceiptUploaded(pedidoEfectivo);
       return res.json(pedidoEfectivo);
     }
 
@@ -236,6 +240,7 @@ export async function uploadReceipt(req, res) {
       return res.status(404).json({ mensaje: "Pedido no encontrado" });
     }
 
+    emitReceiptUploaded(pedido);
     res.json(pedido);
   } catch (error) {
     console.error("Error en uploadReceipt:", error);

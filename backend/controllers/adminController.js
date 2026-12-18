@@ -111,6 +111,19 @@ export const createAdminCliente = async (req, res) => {
       },
     });
   } catch (error) {
+    if (error.code === 11000) {
+      const duplicateField = Object.keys(error.keyPattern || error.keyValue || {})[0];
+      const duplicateMessages = {
+        phone: 'Ya existe un cliente registrado con este número de teléfono',
+        email: 'Ya existe un cliente registrado con este correo electrónico',
+      };
+
+      return res.status(409).json({
+        success: false,
+        message: duplicateMessages[duplicateField] || 'Ya existe un cliente con esos datos',
+      });
+    }
+
     console.error('Error en createAdminCliente:', error);
     res.status(500).json({
       success: false,

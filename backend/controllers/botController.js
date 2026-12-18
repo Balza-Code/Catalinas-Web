@@ -2,6 +2,7 @@ import Catalina from '../models/catalina.js';
 import Order from '../models/order.js';
 import User from '../models/user.js';
 import { parseWhatsAppMessageToOrder } from '../services/aiOrderService.js';
+import { emitNewOrder } from '../services/socketService.js';
 
 const normalizePhone = (phone) => {
   if (!phone) return '';
@@ -262,6 +263,7 @@ export const handleWhatsAppOrder = async (req, res) => {
     });
 
     console.log(`✅ ¡PEDIDO GUARDADO! ID: ${newOrder._id} a nombre de: ${nombreCliente}`);
+    emitNewOrder(newOrder);
 
     return res.status(201).json({
       success: true,
