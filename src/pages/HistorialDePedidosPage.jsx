@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import useOrders from '../hooks/useOrders';
+import OrderDetailModal from '../components/OrderDetailModal';
 import { updateOrder, deleteOrder, uploadReceipt } from '../services/orderService';
 
 const tabs = [
@@ -21,6 +22,8 @@ export const HistorialDePedidosPage = () => {
   const [activeTab, setActiveTab] = useState('porCobrar');
   const [searchTerm, setSearchTerm] = useState('');
   const [showOnlyUrgent, setShowOnlyUrgent] = useState(false);
+  const [selectedOrder, setSelectedOrder] = useState(null);
+  const [detailModalOpen, setDetailModalOpen] = useState(false);
 
   const ordersWithDebt = useMemo(
     () =>
@@ -99,7 +102,6 @@ export const HistorialDePedidosPage = () => {
   };
 
   const handleDeleteOrder = async (orderId) => {
-    if (!window.confirm('¿Eliminar este pedido definitivamente? Esta acción no se puede deshacer.')) return;
     try {
       await deleteOrder(orderId);
       removeOrder(orderId);
@@ -121,10 +123,9 @@ export const HistorialDePedidosPage = () => {
     }
   };
 
-  const handleEditNotes = async (order) => {
-    const updatedNote = window.prompt('Editar notas del pedido:', order.notas || '');
-    if (updatedNote === null) return;
-    await handleUpdateOrder(order._id, { notas: updatedNote });
+  const openOrderDetail = (order) => {
+    setSelectedOrder(order);
+    setDetailModalOpen(true);
   };
 
   const handleMarkDelivered = async (order) => {
@@ -256,7 +257,8 @@ export const HistorialDePedidosPage = () => {
               return (
                 <article
                   key={order._id}
-                  className={`rounded-card bg-surface-card p-5 sm:p-6 transition relative ${order.urgente ? 'border border-status-danger shadow-md' : 'border border-surface-border shadow-sm hover:shadow-md'} min-h-[120px]`}>
+                  onClick={() => openOrderDetail(order)}
+                  className={`rounded-card bg-surface-card p-5 sm:p-6 transition relative cursor-pointer ${order.urgente ? 'border border-status-danger shadow-md' : 'border border-surface-border shadow-sm hover:shadow-md'} min-h-[120px]`}>
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-start gap-3">
                       <div className="flex h-12 w-12 items-center justify-center rounded-full bg-brand-50 border border-brand-100 text-sm font-semibold text-brand-700 shadow-sm">
@@ -280,33 +282,34 @@ export const HistorialDePedidosPage = () => {
                       <div className="text-xs font-medium text-status-danger">Deuda: {formatCurrency(debt)}</div>
                       <div className="flex items-center gap-2 flex-wrap mt-2">
                         <button
-                          onClick={() => toggleUrgency(order)}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            toggleUrgency(order);
+                          }}
                           aria-label={order.urgente ? 'Quitar urgente' : 'Marcar urgente'}
                           className={`rounded-button px-2 py-1 text-xs font-medium whitespace-nowrap transition border ${order.urgente ? 'bg-brand-100 text-brand-800 border-brand-200' : 'bg-surface-bg text-slate-600 border-surface-border hover:bg-surface-border'}`}>
                           {order.urgente ? '★' : '☆'}
                         </button>
                         <button
-                          onClick={() => handleMarkPaid(order)}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            handleMarkPaid(order);
+                          }}
                           disabled={order.estado === 'Pago Completado' || order.estado === 'Cancelado'}
                           className="rounded-button bg-status-success px-3 py-1.5 text-sm font-semibold text-white hover:bg-[#059669] disabled:opacity-50 whitespace-nowrap transition shadow-sm"
                         >
                           Registrar Pago
                         </button>
                         <button
-                          onClick={() => handleMarkDelivered(order)}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            handleMarkDelivered(order);
+                          }}
                           disabled={order.estado === 'Entregado' || order.estado === 'Pago Completado' || order.estado === 'Cancelado'}
                           className="rounded-button bg-brand-500 px-3 py-1.5 text-sm font-semibold text-white hover:bg-brand-600 disabled:opacity-50 whitespace-nowrap transition shadow-sm"
                         >
                           Marcar Entregado
                         </button>
-                        <details className="text-sm text-slate-600 relative">
-                          <summary className="cursor-pointer rounded-button bg-surface-bg border border-surface-border px-2 py-1.5 hover:bg-surface-border transition">⋯</summary>
-                          <div className="absolute right-0 top-full mt-2 flex flex-col gap-1 rounded-card bg-surface-card border border-surface-border shadow-lg p-2 z-10 w-40">
-                            <button onClick={() => handleEditNotes(order)} className="text-left text-sm text-slate-700 hover:bg-surface-bg px-2 py-1.5 rounded-button transition">Editar Notas</button>
-                            <button onClick={() => handleUpdateOrder(order._id, { estado: 'Cancelado' })} className="text-left text-sm text-status-danger hover:bg-status-danger/10 px-2 py-1.5 rounded-button transition">Cancelar Pedido</button>
-                            <button onClick={() => handleDeleteOrder(order._id)} className="text-left text-sm text-status-danger hover:bg-status-danger/10 px-2 py-1.5 rounded-button transition font-bold">Eliminar Pedido</button>
-                          </div>
-                        </details>
                       </div>
                     </div>
                   </div>
@@ -317,6 +320,17 @@ export const HistorialDePedidosPage = () => {
           </div>
         </div>
       )}
+      <OrderDetailModal
+        open={detailModalOpen}
+        order={selectedOrder}
+        onClose={() => {
+          setDetailModalOpen(false);
+          setSelectedOrder(null);
+        }}
+        onUpdateOrder={handleUpdateOrder}
+        onDeleteOrder={handleDeleteOrder}
+        onReceiptUploaded={(updatedOrder) => replaceOrder(updatedOrder)}
+      />
       {paymentModalOpen && paymentOrder && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
           <form onSubmit={handlePaymentSubmit} className="w-full max-w-lg rounded-card bg-surface-card border border-surface-border shadow-2xl p-6">

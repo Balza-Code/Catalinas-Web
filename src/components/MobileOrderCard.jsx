@@ -1,9 +1,8 @@
 import { useContext, useState } from "react";
-import Modal from "./Modal";
 import { AuthContext } from "../context/AuthContext";
-import UploadReceiptForm from "./UploadReceiptForm";
-import Dots from "../Icons/dots.svg"
+import Dots from "../Icons/dots.svg";
 import { useModal } from "../context/ModalContext";
+import OrderDetailModal from "./OrderDetailModal";
 // Importa tus iconos (Eye, Dots) y tu componente Modal/UploadForm aquí
 
 export const MobileOrderCard = ({
@@ -16,9 +15,8 @@ export const MobileOrderCard = ({
   const isAdmin = user?.role === "admin";
   const [nota, setNota] = useState(order.notas || "");
   const [comprobanteUrl, setComprobanteUrl] = useState(order.comprobanteUrl);
-  const [selectedOrder, setSelectedOrder] = useState(null);
   const { showModal } = useModal();
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
 
   // Reutilizamos tu lógica de colores para el estado
   const getStatusColor = (estado) => {
@@ -49,9 +47,6 @@ export const MobileOrderCard = ({
   };
 
   const handleCancelOrder = () => {
-    if (!window.confirm("¿Estás seguro de que deseas cancelar este pedido? Esta acción no se puede deshacer.")) {
-      return;
-    }
     if (typeof onUpdateOrder === "function") {
       onUpdateOrder(order._id, { estado: "Cancelado" });
     }
@@ -71,7 +66,18 @@ export const MobileOrderCard = ({
 
   return (
     <>
-      <div className="bg-surface-card p-6 rounded-card shadow-sm border border-surface-border hover:shadow-md transition-shadow">
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={() => setIsDetailModalOpen(true)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            setIsDetailModalOpen(true);
+          }
+        }}
+        className="bg-surface-card p-6 rounded-card shadow-sm border border-surface-border hover:shadow-md transition-shadow cursor-pointer"
+      >
         <div className="flex flex-col gap-3 mb-5">
           <div className="flex items-start justify-between gap-4">
             <div>
@@ -87,11 +93,21 @@ export const MobileOrderCard = ({
         {/* --- PRODUCTOS --- */}
         <div className="mb-5 bg-surface-bg p-4 rounded-button border border-surface-border">
           <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest mb-2">Detalle de Productos</p>
-          {order.items.map((item, i) => (
-            <div key={i} className="flex justify-between items-center text-slate-700 text-sm font-semibold mb-1 border-b border-surface-border/50 last:border-0 pb-1 last:pb-0">
-              <span>{item.cantidad}x {item.nombre}</span>
-            </div>
-          ))}
+          {order.items.map((item, i) => {
+            const isIceCream = item.categoria === 'helados' || item.nombre?.toLowerCase().includes('helado') || item.presentacion;
+            const title = item.presentacion ? `${item.presentacion} - ${item.nombre}` : item.nombre;
+            return (
+              <div key={i} className="flex justify-between items-center text-slate-700 text-sm font-semibold mb-1 border-b border-surface-border/50 last:border-0 pb-1 last:pb-0">
+                <span className="flex items-center gap-1.5">
+                  <span className="text-xs">{isIceCream ? '🍧' : '🥖'}</span>
+                  <span>{item.cantidad}x {title}</span>
+                </span>
+                {item.precio && (
+                  <span className="text-xs text-slate-500 font-bold">${Number(item.precio * item.cantidad).toFixed(2)}</span>
+                )}
+              </div>
+            );
+          })}
         </div>
 
         {/* --- METADATA DE PAGO --- */}
@@ -129,7 +145,10 @@ export const MobileOrderCard = ({
           {isActionable ? (
             <button
               type="button"
-              onClick={() => setIsModalOpen(true)}
+              onClick={(event) => {
+                event.stopPropagation();
+                setIsDetailModalOpen(true);
+              }}
               className="w-full rounded-button bg-brand-500 px-5 py-4 text-lg font-black text-white shadow-md transition hover:bg-brand-600"
             >
               💳 Realizar Pago
@@ -138,7 +157,10 @@ export const MobileOrderCard = ({
             order.comprobanteUrl ? (
               <button
                 type="button"
-                onClick={() => setIsModalOpen(true)}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setIsDetailModalOpen(true);
+                }}
                 className="w-full rounded-button border border-surface-border bg-surface-bg px-5 py-3 text-sm font-bold text-slate-700 shadow-sm transition hover:bg-surface-border hover:text-slate-900"
               >
                 Ver Recibo
@@ -151,140 +173,14 @@ export const MobileOrderCard = ({
           ) : null}
         </div>
       </div>
-      {/* --- MODAL (Reutilizamos tu lógica existente) --- */}
-      {isModalOpen && (
-        <Modal onClose={() => setIsModalOpen(false)} title="Gestión del Pedido">
-          <div className="space-y-4">
-            {/* --- SUBIDA DE COMPROBANTE --- */}
-            {order.estado !== "Pago Completado" && order.estado !== "Cancelado" && !comprobanteUrl && (
-              <UploadReceiptForm
-                orderId={order._id}
-                onReceiptUploaded={handleReceiptUploaded}
-              />
-            )}
-
-            {/* --- VER COMPROBANTE --- */}
-            {order.comprobanteUrl ? (
-              <a
-                href={order.comprobanteUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full py-3 md:py-4 bg-brand-50 text-brand-700 font-bold rounded-button block text-center hover:bg-brand-100 transition-colors border border-brand-200"
-              >
-                Abrir Comprobante
-              </a>
-            ) : order.metodoPago === 'Efectivo' ? (
-              <div className="p-4 bg-emerald-50 rounded-button text-center border border-emerald-100">
-                  <p className="text-emerald-700 font-bold text-sm">
-                    ✅ Pago reportado en Efectivo ({order.monedaPago || 'N/A'})
-                  </p>
-              </div>
-            ) : (
-              <div className="p-4 bg-surface-bg rounded-button text-center border border-surface-border">
-                <p className="text-slate-500 font-medium text-sm">
-                  No hay comprobante disponible.
-                </p>
-              </div>
-            )}
-
-            {/* --- ACCIONES DE ESTADO (SOLO ADMIN) --- */}
-            {isAdmin &&
-              order.estado !== "Pago Completado" &&
-              order.estado !== "Cancelado" && (
-                <div className="space-y-4 pt-4 border-t border-surface-border">
-                  <div>
-                    <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">
-                      Cambiar Estado
-                    </p>
-                    <select
-                      value={order.estado}
-                      onChange={(e) => handleUpdateStatus(e.target.value)}
-                      className="w-full rounded-button border border-surface-border bg-surface-bg px-4 py-3 text-sm font-bold text-slate-800 shadow-sm outline-none transition focus:border-brand-500 focus:ring-1 focus:ring-brand-500"
-                    >
-                      <option value="Pendiente">Pendiente</option>
-                      <option value="En preparación">En preparación</option>
-                      <option value="Por Verificar">Por Verificar</option>
-                      <option value="Entregado">Entregado</option>
-                      <option value="Pago Completado">Pago Completado</option>
-                      <option value="Cancelado">Cancelado</option>
-                    </select>
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-3">
-                    <button
-                      type="button"
-                      onClick={handleCancelOrder}
-                      className="w-full py-3 md:py-4 bg-status-danger/10 text-status-danger font-bold rounded-button hover:bg-status-danger/20 transition-colors border border-status-danger/20"
-                    >
-                      Cancelar Pedido
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (typeof onDeleteOrder === 'function') {
-                          if (window.confirm("¿Estás seguro de que quieres eliminar este pedido? Esta acción no se puede deshacer.")) {
-                            onDeleteOrder(order._id);
-                            setIsModalOpen(false);
-                          }
-                        }
-                      }}
-                      className="w-full py-3 md:py-4 bg-status-danger text-white font-bold rounded-button hover:bg-red-700 transition shadow-md"
-                    >
-                      Eliminar Pedido Definitivamente
-                    </button>
-                  </div>
-                </div>
-              )}
-
-            {!isAdmin && order.estado === "Pendiente" && (
-              <div className="space-y-3 pt-4 border-t border-surface-border">
-                <button
-                  type="button"
-                  onClick={handleCancelOrder}
-                  className="w-full py-3 md:py-4 bg-status-danger/10 text-status-danger font-bold rounded-button hover:bg-status-danger/20 transition-colors border border-status-danger/20"
-                >
-                  Cancelar Pedido
-                </button>
-              </div>
-            )}
-
-            {/* --- NOTAS DEL PEDIDO --- */}
-            <div className="pt-4 border-t border-surface-border">
-              <h5 className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-3">
-                Notas Internas
-              </h5>
-              {isAdmin ? (
-                <>
-                  <textarea
-                    value={nota}
-                    onChange={(e) => setNota(e.target.value)}
-                    placeholder="Escribe detalles o notas del pedido..."
-                    rows="3"
-                    className="w-full p-4 text-sm font-medium bg-surface-bg border border-surface-border rounded-button resize-none text-slate-800 focus:outline-none focus:ring-1 focus:ring-brand-500 focus:border-brand-500 transition-colors"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleSavedNote}
-                    className="mt-3 w-full py-3 md:py-4 bg-brand-500 text-white font-bold rounded-button hover:bg-brand-600 shadow-md transition-colors"
-                  >
-                    Guardar Nota
-                  </button>
-                </>
-              ) : (
-                <div className="p-4 bg-surface-bg border border-surface-border rounded-button text-slate-700 text-sm font-medium">
-                  {nota && nota.trim().length > 0 ? (
-                    <p>{nota}</p>
-                  ) : (
-                    <p className="text-slate-400 italic">
-                      Sin observaciones.
-                    </p>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-        </Modal>
-      )}
+      <OrderDetailModal
+        open={isDetailModalOpen}
+        order={order}
+        onClose={() => setIsDetailModalOpen(false)}
+        onUpdateOrder={onUpdateOrder}
+        onDeleteOrder={onDeleteOrder}
+        onReceiptUploaded={handleReceiptUploaded}
+      />
     </>
   );
 };

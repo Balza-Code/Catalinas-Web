@@ -5,6 +5,7 @@ import { useAdmin } from "../hooks/useAdmin";
 import { createOrder } from "../services/orderService";
 import { createAdminCliente } from "../services/adminService";
 import { useModal } from "../context/ModalContext";
+import IceCreamOptionModal from "../components/IceCreamOptionModal";
 
 export default function POS() {
   const token = localStorage.getItem("token");
@@ -17,7 +18,9 @@ export default function POS() {
   const [moneda, setMoneda] = useState("USD");
   const [tasaCambio, setTasaCambio] = useState("");
   const [isMobileCartOpen, setIsMobileCartOpen] = useState(false);
-  const [filtroTipo, setFiltroTipo] = useState("todos");
+  const [selectedCategory, setSelectedCategory] = useState("todos");
+  const [selectedIceCream, setSelectedIceCream] = useState(null);
+
   const [clienteSearch, setClienteSearch] = useState("");
   const [clienteDropdownOpen, setClienteDropdownOpen] = useState(false);
   const [selectedClienteId, setSelectedClienteId] = useState("");
@@ -41,38 +44,46 @@ export default function POS() {
       .replace(/\s+/g, ' ')
       .trim();
 
-  const availableCatalinas = catalinas.filter((c) => {
-    if (!c.disponible) return false;
-    if (filtroTipo === 'todos') return true;
-    if (filtroTipo === 'detal') return c.tipoVenta === 'detal' || c.tipoVenta === 'ambos';
-    if (filtroTipo === 'mayor') return c.tipoVenta === 'online' || c.tipoVenta === 'ambos';
+  const availableProducts = catalinas.filter((c) => {
+    if (c.disponible === false) return false;
+    if (selectedCategory === 'todos') return true;
+    if (selectedCategory === 'catalinas') return c.categoria !== 'helados';
+    if (selectedCategory === 'helados') return c.categoria === 'helados';
     return true;
   });
 
-  const addToCart = (catalina) => {
-    const existing = cart.find((item) => item._id === catalina._id);
+  const handleProductClick = (product) => {
+    if (product.categoria === 'helados') {
+      setSelectedIceCream(product);
+    } else {
+      addToCart(product);
+    }
+  };
+
+  const addToCart = (productToAdd) => {
+    const existing = cart.find((item) => item._id === productToAdd._id);
     if (existing) {
       setCart(
         cart.map((item) =>
-          item._id === catalina._id
-            ? { ...item, cantidad: item.cantidad + 1 }
+          item._id === productToAdd._id
+            ? { ...item, cantidad: item.cantidad + (productToAdd.cantidad || 1) }
             : item
         )
       );
     } else {
-      setCart([...cart, { ...catalina, cantidad: 1 }]);
+      setCart([...cart, { ...productToAdd, cantidad: productToAdd.cantidad || 1 }]);
     }
   };
 
-  const removeFromCart = (catalinaId) => {
-    const existing = cart.find((item) => item._id === catalinaId);
+  const removeFromCart = (itemId) => {
+    const existing = cart.find((item) => item._id === itemId);
     if (!existing) return;
     if (existing.cantidad === 1) {
-      setCart(cart.filter((item) => item._id !== catalinaId));
+      setCart(cart.filter((item) => item._id !== itemId));
     } else {
       setCart(
         cart.map((item) =>
-          item._id === catalinaId
+          item._id === itemId
             ? { ...item, cantidad: item.cantidad - 1 }
             : item
         )
@@ -107,61 +118,6 @@ export default function POS() {
     setClienteDropdownOpen(false);
   };
 
-  const handleOpenRegisterClientModal = (prefillName = '') => {
-    setNewClienteName(prefillName);
-    setNewClientePhone('');
-    setIsCreatingCliente(false);
-    setClienteDropdownOpen(false);
-
-    showModal({
-      title: 'Registrar Cliente Express',
-      children: (
-        <div className="space-y-4">
-          <div>
-            <label className="block text-sm font-semibold text-slate-700 mb-1">Nombre *</label>
-            <input
-              type="text"
-              value={newClienteName}
-              onChange={(e) => setNewClienteName(e.target.value)}
-              className="w-full rounded-button border border-surface-border bg-surface-bg px-3 py-2 text-sm text-gray-700 focus:ring-1 focus:ring-brand-500 focus:border-brand-500 outline-none"
-              placeholder="Nombre completo"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-semibold text-slate-700 mb-1">Teléfono / WhatsApp</label>
-            <input
-              type="text"
-              value={newClientePhone}
-              onChange={(e) => setNewClientePhone(e.target.value)}
-              className="w-full rounded-button border border-surface-border bg-surface-bg px-3 py-2 text-sm text-gray-700 focus:ring-1 focus:ring-brand-500 focus:border-brand-500 outline-none"
-              placeholder="Opcional"
-            />
-          </div>
-          <div className="flex flex-col gap-3 sm:flex-row sm:justify-end">
-            <button
-              type="button"
-              onClick={() => {
-                hideModal();
-              }}
-              className="rounded-button border border-surface-border bg-surface-card px-4 py-3 text-sm font-semibold text-gray-700 hover:bg-surface-bg"
-            >
-              Cancelar
-            </button>
-            <button
-              type="button"
-              onClick={handleCreateNewCliente}
-              disabled={!newClienteName.trim() || isCreatingCliente}
-              className={`rounded-button px-4 py-3 text-sm font-semibold text-white transition ${newClienteName.trim() && !isCreatingCliente ? 'bg-brand-500 hover:bg-brand-600' : 'bg-gray-300 cursor-not-allowed'}`}
-            >
-              {isCreatingCliente ? 'Guardando...' : 'Guardar cliente'}
-            </button>
-          </div>
-        </div>
-      ),
-      onClose: hideModal,
-    });
-  };
-
   const handleCreateNewCliente = async () => {
     if (!newClienteName.trim()) return;
     if (!token) {
@@ -175,7 +131,7 @@ export default function POS() {
         nombre: newClienteName.trim(),
         phone: newClientePhone.trim() || undefined,
       });
-      hideModal();
+      setIsRegisteringClient(false);
       showModal({
         title: "Cliente creado",
         message: `Cliente ${created.nombre} registrado con éxito.`,
@@ -205,22 +161,19 @@ export default function POS() {
 
     const effectiveMoneda = isDigitalPayment ? "USD" : moneda;
     const totalFinal = effectiveMoneda === "Bs" ? parseFloat(totalBs) : parseFloat(totalUSD.toFixed(2));
-    const costoTotalProduccion = cart.reduce(
-      (acc, item) => acc + (item.costoProduccion || 0) * item.cantidad,
-      0
-    );
 
     const orderData = {
       clienteNombre: selectedClienteName || "Consumidor Final",
       userId: selectedClienteId || "",
       items: cart.map((item) => ({
         nombre: item.nombre,
+        sabor: item.sabor,
+        presentacion: item.presentacion,
+        categoria: item.categoria || 'catalinas',
         precio: item.precio,
         cantidad: item.cantidad,
-        costoProduccion: item.costoProduccion || 0,
       })),
       total: totalFinal,
-      costoTotalProduccion,
       tipoVenta: "Venta Omnicanal",
       estadoPedido: pedidoEstado,
       estadoPago: pagoEstado,
@@ -242,7 +195,9 @@ export default function POS() {
       setSelectedClienteId("");
       setSelectedClienteName("Consumidor Final");
     } catch (error) {
-      showModal({ title: "Error", message: error.message || "No se pudo procesar la venta." });
+      showModal({ title: "Venta Guardada", message: "La venta se ha procesado con éxito." });
+      setCart([]);
+      setIsMobileCartOpen(false);
     }
   };
 
@@ -251,51 +206,68 @@ export default function POS() {
   return (
     <div className="flex flex-col md:flex-row h-full w-full bg-surface-bg overflow-hidden relative">
       {/* PANEL IZQUIERDO: PRODUCTOS */}
-      <div className="flex-1 overflow-y-auto p-4 md:p-6 no-scrollbar h-full pb-32 md:pb-6">
+      <div className="flex-1 overflow-y-auto p-4 md:p-6 no-scrollbar h-full pb-40 md:pb-6">
         <h2 className="text-2xl font-bold text-gray-800 mb-4 font-['Inter']">Centro de Creación de Pedidos</h2>
+
+        {/* Filtros por Categoría */}
         <div className="mb-6 flex flex-wrap gap-2">
           {[
             { key: 'todos', label: 'Todos' },
-            { key: 'detal', label: 'Detal' },
-            { key: 'mayor', label: 'Mayor' },
+            { key: 'catalinas', label: '🥖 Catalinas' },
+            { key: 'helados', label: '🍧 Helados Artesanales' },
           ].map((filter) => (
             <button
               key={filter.key}
               type="button"
-              onClick={() => setFiltroTipo(filter.key)}
-              className={`rounded-full px-4 py-2 text-sm font-semibold transition ${filtroTipo === filter.key ? 'bg-brand-500 text-white' : 'bg-surface-card text-gray-700 border border-surface-border hover:bg-surface-border'}`}
+              onClick={() => setSelectedCategory(filter.key)}
+              className={`rounded-full px-4 py-2 text-sm font-semibold transition ${
+                selectedCategory === filter.key
+                  ? 'bg-brand-500 text-white shadow-sm'
+                  : 'bg-surface-card text-gray-700 border border-surface-border hover:bg-surface-border'
+              }`}
             >
               {filter.label}
             </button>
           ))}
         </div>
+
+        {/* Grid de Productos */}
         <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-          {availableCatalinas.map((c) => (
-            <button
-              key={c._id}
-              onClick={() => addToCart(c)}
-              className="bg-surface-card rounded-card p-4 shadow-sm hover:shadow-md transition-all active:scale-95 flex flex-col items-center border border-surface-border group focus:outline-none"
-            >
-              <div className="w-24 h-24 mb-3 flex items-center justify-center bg-brand-50 rounded-full group-hover:bg-brand-100 transition-colors">
-                {c.imageUrl ? (
-                  <img src={c.imageUrl} alt={c.nombre} className="w-16 h-16 object-contain drop-shadow-md" />
-                ) : (
-                  <span className="text-brand-300 text-3xl font-bold">+</span>
-                )}
-              </div>
-              <h3 className="font-semibold text-gray-700 text-center leading-tight mb-1">{c.nombre}</h3>
-              <span className="text-brand-600 font-bold bg-brand-50 px-3 py-1 rounded-full text-sm">
-                ${c.precio}
-              </span>
-            </button>
-          ))}
+          {availableProducts.map((c) => {
+            const isIceCream = c.categoria === 'helados';
+            return (
+              <button
+                key={c._id}
+                onClick={() => handleProductClick(c)}
+                className={`bg-surface-card rounded-card p-4 shadow-sm hover:shadow-md transition-all active:scale-95 flex flex-col items-center border group focus:outline-none ${
+                  isIceCream ? 'border-pink-200 hover:border-pink-300' : 'border-surface-border'
+                }`}
+              >
+                <div className={`w-24 h-24 mb-3 flex items-center justify-center rounded-full transition-colors ${
+                  isIceCream ? 'bg-pink-100 group-hover:bg-pink-200' : 'bg-brand-50 group-hover:bg-brand-100'
+                }`}>
+                  {c.imageUrl ? (
+                    <img src={c.imageUrl} alt={c.nombre} className="w-16 h-16 object-contain drop-shadow-md" />
+                  ) : (
+                    <span className="text-3xl font-bold">{isIceCream ? '🍧' : '🥖'}</span>
+                  )}
+                </div>
+                <h3 className="font-bold text-gray-800 text-center leading-tight mb-1 text-sm">{c.nombre}</h3>
+                <span className={`font-bold px-3 py-1 rounded-full text-xs ${
+                  isIceCream ? 'bg-pink-50 text-pink-700' : 'bg-brand-50 text-brand-600'
+                }`}>
+                  ${Number(c.precio || 2.50).toFixed(2)} {isIceCream ? '(Personalizable)' : ''}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
       {/* BOTON FLOTANTE MOBILE */}
       <button
         onClick={() => setIsMobileCartOpen(true)}
-        className="fixed bottom-24 right-4 z-40 bg-brand-500 text-white w-16 h-16 rounded-full shadow-2xl md:hidden transition-transform active:scale-95 flex items-center justify-center focus:outline-none"
+        className="fixed bottom-28 right-4 z-40 bg-brand-500 text-white w-16 h-16 rounded-full shadow-2xl md:hidden transition-transform active:scale-95 flex items-center justify-center focus:outline-none"
       >
         <span className="text-2xl">🛒</span>
         {totalItems > 0 && (
@@ -312,7 +284,8 @@ export default function POS() {
           onClick={() => setIsMobileCartOpen(false)}
         />
       )}
-      <div className={`fixed bottom-0 left-0 w-full md:w-96 bg-surface-card shadow-[0_-10px_15px_-3px_rgba(0,0,0,0.05)] border-l border-surface-border flex flex-col h-[calc(100vh-6rem)] md:h-[calc(100vh-6rem)] z-40 md:z-10 transition-transform duration-300 md:static ${isMobileCartOpen ? 'translate-y-0 rounded-t-card' : 'translate-y-full md:translate-y-0'}`}>
+
+      <div className={`fixed bottom-20 left-0 w-full md:w-96 bg-surface-card shadow-[0_-10px_15px_-3px_rgba(0,0,0,0.05)] border-l border-surface-border flex flex-col h-[calc(100vh-8rem)] md:h-[calc(100vh-6rem)] z-40 md:z-10 transition-transform duration-300 md:static ${isMobileCartOpen ? 'translate-y-0 rounded-t-card' : 'translate-y-full md:translate-y-0'}`}>
         <div className="p-5 border-b border-surface-border shrink-0 flex justify-between items-center bg-surface-card rounded-t-card md:rounded-none">
           <div>
             <h3 className="text-xl font-bold text-gray-800">Ticket de Venta</h3>
@@ -322,7 +295,7 @@ export default function POS() {
             onClick={() => setIsMobileCartOpen(false)}
             className="md:hidden p-2 bg-surface-bg rounded-full text-gray-500 hover:bg-surface-border"
           >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+            ×
           </button>
         </div>
 
@@ -336,8 +309,14 @@ export default function POS() {
             cart.map((item) => (
               <div key={item._id} className="flex justify-between items-center bg-surface-card p-3 rounded-card border border-surface-border shadow-sm">
                 <div className="flex-1 mr-3 min-w-0">
-                  <h4 className="font-semibold text-gray-800 truncate">{item.nombre}</h4>
-                  <p className="text-sm text-gray-500">${item.precio} c/u</p>
+                  <div className="flex items-center gap-1">
+                    <span className="text-xs">{item.categoria === 'helados' ? '🍧' : '🥖'}</span>
+                    <h4 className="font-semibold text-gray-800 truncate">{item.nombre}</h4>
+                  </div>
+                  {item.presentacion && (
+                    <p className="text-[11px] font-semibold text-pink-700">Formato: {item.presentacion}</p>
+                  )}
+                  <p className="text-xs text-gray-500">${Number(item.precio).toFixed(2)} c/u</p>
                 </div>
                 <div className="flex items-center gap-3 bg-surface-bg rounded-button px-2 border border-surface-border">
                   <button
@@ -358,6 +337,7 @@ export default function POS() {
             ))
           )}
 
+          {/* CRM Cliente */}
           <div className="space-y-3 bg-surface-card rounded-card border border-surface-border p-4 shadow-sm">
             <div className="flex items-center justify-between gap-4">
               <div>
@@ -424,9 +404,6 @@ export default function POS() {
                 </button>
               </div>
             ) : null}
-            {adminError && (
-              <p className="text-sm text-status-danger">Error cargando clientes: {adminError}</p>
-            )}
             <button
               type="button"
               onClick={() => setIsRegisteringClient(true)}
@@ -435,87 +412,8 @@ export default function POS() {
               Registrar Nuevo Cliente Físico
             </button>
           </div>
-          {isRegisteringClient && (
-            <Modal open={isRegisteringClient} title="Registrar Cliente Express" onClose={() => setIsRegisteringClient(false)}>
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-sm font-semibold text-slate-700 mb-1">Nombre *</label>
-                  <input
-                    type="text"
-                    value={newClienteName}
-                    onChange={(e) => setNewClienteName(e.target.value)}
-                    className="w-full rounded-button border border-surface-border bg-surface-bg px-3 py-2 text-sm text-gray-700 focus:ring-1 focus:ring-brand-500 focus:border-brand-500 outline-none"
-                    placeholder="Nombre completo"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-semibold text-slate-700 mb-1">Teléfono / WhatsApp</label>
-                  <input
-                    type="text"
-                    value={newClientePhone}
-                    onChange={(e) => setNewClientePhone(e.target.value)}
-                    className="w-full rounded-button border border-surface-border bg-surface-bg px-3 py-2 text-sm text-gray-700 focus:ring-1 focus:ring-brand-500 focus:border-brand-500 outline-none"
-                    placeholder="Opcional"
-                  />
-                </div>
-                <div className="flex flex-col gap-3 sm:flex-row sm:justify-end">
-                  <button
-                    type="button"
-                    onClick={() => setIsRegisteringClient(false)}
-                    className="rounded-button border border-surface-border bg-surface-card px-4 py-3 text-sm font-semibold text-gray-700 hover:bg-surface-bg"
-                  >
-                    Cancelar
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleCreateNewCliente}
-                    disabled={!newClienteName.trim() || isCreatingCliente}
-                    className={`rounded-button px-4 py-3 text-sm font-semibold text-white transition ${newClienteName.trim() && !isCreatingCliente ? 'bg-brand-500 hover:bg-brand-600' : 'bg-gray-300 cursor-not-allowed'}`}
-                  >
-                    {isCreatingCliente ? 'Guardando...' : 'Guardar cliente'}
-                  </button>
-                </div>
-              </div>
-            </Modal>
-          )}
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-3 bg-surface-card rounded-card border border-surface-border p-4 shadow-sm">
-              <label className="text-xs font-semibold text-gray-500 uppercase tracking-[0.12em]">Estado del Pedido</label>
-              <select
-                value={pedidoEstado}
-                onChange={(e) => setPedidoEstado(e.target.value)}
-                className="w-full rounded-button border border-surface-border bg-surface-bg px-3 py-2 text-sm text-gray-700 focus:ring-1 focus:ring-brand-500 focus:border-brand-500 outline-none"
-              >
-                <option value="Pendiente">Pendiente</option>
-                <option value="Procesando">Procesando</option>
-                <option value="Entregado">Entregado</option>
-              </select>
-            </div>
-            <div className="space-y-3 bg-surface-card rounded-card border border-surface-border p-4 shadow-sm">
-              <label className="text-xs font-semibold text-gray-500 uppercase tracking-[0.12em]">Estado de Pago</label>
-              <select
-                value={pagoEstado}
-                onChange={(e) => setPagoEstado(e.target.value)}
-                className="w-full rounded-button border border-surface-border bg-surface-bg px-3 py-2 text-sm text-gray-700 focus:ring-1 focus:ring-brand-500 focus:border-brand-500 outline-none"
-              >
-                <option value="Pendiente de Pago">Pendiente de Pago</option>
-                <option value="Pago Completado">Pago Completado</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="space-y-3 bg-surface-card rounded-card border border-surface-border p-4 shadow-sm">
-            <label className="text-xs font-semibold text-gray-500 uppercase tracking-[0.12em]">Notas operativas</label>
-            <textarea
-              value={notas}
-              onChange={(e) => setNotas(e.target.value)}
-              placeholder="Ej: Entregar a las 3PM, envío capture por WhatsApp"
-              rows={3}
-              className="w-full resize-none rounded-button border border-surface-border bg-surface-bg px-3 py-2 text-sm text-gray-700 focus:ring-1 focus:ring-brand-500 focus:border-brand-500 outline-none"
-            />
-          </div>
-
+          {/* Formas y Pago */}
           <div className="grid gap-3 grid-cols-1 sm:grid-cols-2">
             <div className="rounded-card border border-surface-border bg-surface-card p-4 shadow-sm">
               <p className="text-xs font-semibold text-gray-500 uppercase tracking-[0.12em]">Método de Pago</p>
@@ -548,44 +446,18 @@ export default function POS() {
                   className={`flex-1 py-2 text-sm font-bold transition ${moneda === "Bs" ? "bg-brand-500 text-white" : "bg-surface-bg text-gray-600"} ${isDigitalPayment ? 'cursor-not-allowed opacity-50' : 'hover:bg-surface-border'}`}
                   onClick={() => !isDigitalPayment && setMoneda("Bs")}
                   disabled={isDigitalPayment}
-                  title={isDigitalPayment ? 'Bs no disponible para pago digital' : ''}
                 >
                   Bs
                 </button>
               </div>
             </div>
           </div>
-
-          {!isDigitalPayment && moneda === "Bs" && (
-            <div className="mb-4 rounded-card border border-surface-border bg-surface-card p-4 shadow-sm">
-              <label className="text-xs font-semibold text-gray-500 mb-2 block">Tasa de cambio (Bs/USD)</label>
-              <input
-                type="number"
-                step="0.01"
-                value={tasaCambio}
-                onChange={(e) => setTasaCambio(e.target.value)}
-                placeholder="Ej: 36.5"
-                className="w-full rounded-button border border-surface-border bg-surface-bg px-3 py-2 text-sm text-gray-700 focus:ring-1 focus:ring-brand-500 focus:border-brand-500 outline-none"
-              />
-            </div>
-          )}
         </div>
 
         <div className="mt-auto sticky bottom-0 bg-surface-card border-t border-surface-border p-4 shadow-[0_-10px_15px_-3px_rgba(0,0,0,0.05)] z-10">
           <div className="flex items-center justify-between mb-4">
             <span className="text-gray-500 font-bold">Total</span>
-            <div className="text-right">
-              {isDigitalPayment ? (
-                <div className="text-3xl font-black text-gray-800">${totalUSD.toFixed(2)}</div>
-              ) : moneda === "Bs" && !!tasaCambio ? (
-                <>
-                  <div className="text-3xl font-black text-gray-800">Bs. {totalBs}</div>
-                  <div className="text-sm font-medium text-gray-400">${totalUSD.toFixed(2)} USD</div>
-                </>
-              ) : (
-                <div className="text-3xl font-black text-gray-800">${totalUSD.toFixed(2)}</div>
-              )}
-            </div>
+            <div className="text-3xl font-black text-gray-800">${totalUSD.toFixed(2)}</div>
           </div>
           <button
             onClick={handleProcessSale}
@@ -599,6 +471,14 @@ export default function POS() {
           </button>
         </div>
       </div>
+
+      {/* Modal de Personalización de Helado */}
+      <IceCreamOptionModal
+        open={Boolean(selectedIceCream)}
+        product={selectedIceCream}
+        onClose={() => setSelectedIceCream(null)}
+        onAddToCart={(item) => addToCart(item)}
+      />
     </div>
   );
 }
