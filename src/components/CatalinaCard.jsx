@@ -100,15 +100,18 @@ function CatalinaCard({
             </div>
           </form>
         ) : (
-          // Vista normal (información)
-          <div className="mt-2 gap-1">
-            <h2 className='b1 text-gray-600'>{catalina.nombre}</h2>
-            <p className="b3 text-gray-400">{catalina.descripcion}</p>
-            <p className="b1 font-bold text-gray-600">{catalina.precio} USD</p>
-            {/* <button onClick={() => onEditClick(catalina)}>Editar</button>
-          <button className="delete-btn" onClick={() => onDelete(catalina._id)}>
-          Eliminar
-          </button> */}
+          /* Vista normal (información) */
+          <div className="mt-2 gap-1 w-full">
+            <div className="flex items-center justify-between mb-1">
+              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                catalina.categoria === 'helados' ? 'bg-pink-100 text-pink-700' : 'bg-amber-100 text-amber-800'
+              }`}>
+                {catalina.categoria === 'helados' ? '🍧 Helado' : '🥖 Catalina'}
+              </span>
+              <p className="b1 font-bold text-gray-700">${Number(catalina.precio || 0).toFixed(2)} USD</p>
+            </div>
+            <h2 className='b1 font-bold text-gray-800 leading-tight'>{catalina.nombre}</h2>
+            <p className="b3 text-gray-400 mt-0.5 line-clamp-2">{catalina.descripcion}</p>
           </div>
         )}
 
