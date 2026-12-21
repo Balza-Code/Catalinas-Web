@@ -3,7 +3,8 @@ import streamifier from "streamifier";
 import bcrypt from "bcryptjs";
 import Order from "../models/order.js";
 import User from "../models/user.js";
-import { emitNewOrder, emitReceiptUploaded, emitOrderStatusChanged } from "../services/socketService.js";
+import { emitNewOrder, emitReceiptUploaded, emitOrderStatusChanged, emitOrderDeleted } from "../services/socketService.js";
+import { calculatePaymentSettlement } from "../utils/paymentSettlement.js";
 
 const { v2: cloudinaryV2 } = cloudinary;
 
@@ -43,6 +44,17 @@ function normalizeEmailName(text = "") {
 export async function createOrder(req, res) {
   try {
     const { tipoVenta, clienteNombre } = req.body;
+    const rawTotalUSD = Number(req.body.total);
+    const totalUSD = Math.round((rawTotalUSD + Number.EPSILON) * 100) / 100;
+    const initialStatus = req.body.estado || req.body.estadoPedido || "Pendiente";
+    if (!Number.isFinite(rawTotalUSD) || rawTotalUSD < 0) {
+      return res.status(400).json({ mensaje: "El total del pedido debe estar expresado en USD." });
+    }
+
+    if (initialStatus === "Pago Completado") {
+      return res.status(400).json({ mensaje: "Registra el pago por la ruta de confirmación de pago." });
+    }
+
     let orderUserId = req.user.id;
 
     if (tipoVenta === "detal") {
@@ -80,6 +92,12 @@ export async function createOrder(req, res) {
 
     const orderData = {
       ...req.body,
+      total: totalUSD,
+      estado: initialStatus,
+      pagado: 0,
+      monedaPago: req.body.monedaPago || "N/A",
+      montoRecibido: 0,
+      tasaCambioPago: null,
       user: orderUserId,
       items,
       costoTotalProduccion,
@@ -113,6 +131,10 @@ export async function updateOrder(req, res) {
 
     if (!isAdmin && !isOwner) {
       return res.status(403).json({ mensaje: "Acceso denegado. No eres el propietario de este pedido." });
+    }
+
+    if (estado === "Pago Completado") {
+      return res.status(400).json({ mensaje: "Registra el pago por la ruta de confirmación de pago." });
     }
 
     if (!isAdmin && typeof estado !== "undefined") {
@@ -176,7 +198,7 @@ function uploadToCloudinary(buffer) {
   });
 }
 
-export async function uploadReceipt(req, res) {
+export async function registerPayment(req, res) {
   try {
     // 1. Busca el pedido primero
     const order = await Order.findById(req.params.id);
@@ -195,61 +217,80 @@ export async function uploadReceipt(req, res) {
       });
     }
 
-    const { metodoPago, monedaPago } = req.body;
-
-    // Lógica para pagos en Efectivo
-    if (metodoPago === 'Efectivo') {
-      const pedidoEfectivo = await Order.findByIdAndUpdate(
-        req.params.id,
-        { 
-          metodoPago: 'Efectivo',
-          monedaPago: monedaPago || 'N/A',
-          estado: 'Pago Completado',
-          pagado: order.total,
-        },
-        { new: true }
-      );
-      
-      if (!pedidoEfectivo) {
-        return res.status(404).json({ mensaje: "Pedido no encontrado" });
-      }
-      emitReceiptUploaded(pedidoEfectivo);
-      return res.json(pedidoEfectivo);
+    if (order.estado === "Pago Completado" || order.estado === "Cancelado") {
+      return res.status(409).json({
+        mensaje: order.estado === "Cancelado"
+          ? "No se puede registrar un pago para un pedido cancelado."
+          : "Este pedido ya figura como pagado.",
+      });
     }
 
-    // Lógica para Transferencia/Pago Móvil
-    if (!req.file) {
-      return res.status(400).json({ mensaje: "No se recibió ningún archivo de comprobante en la petición." });
+    const methodValue = req.body.metodoPago;
+    const isCash = methodValue === "Efectivo";
+    const isDigital = [
+      "Transferencia/Pago Móvil",
+      "Transferencia / Pago Móvil",
+      "Transferencia",
+    ].includes(methodValue);
+
+    if (!isCash && !isDigital) {
+      return res.status(400).json({ mensaje: "Selecciona un método de pago válido." });
     }
 
-    const result = await uploadToCloudinary(req.file.buffer);
+    const currency = req.body.monedaPago;
+    let settlement;
+    try {
+      settlement = calculatePaymentSettlement(order.total, currency, req.body.tasaCambioPago);
+    } catch (error) {
+      return res.status(400).json({ mensaje: error.message });
+    }
 
-    const pedido = await Order.findByIdAndUpdate(
-      req.params.id,
-      { 
-        comprobanteUrl: result.secure_url,
-        metodoPago: 'Transferencia/Pago Móvil',
-        monedaPago: monedaPago || 'Bs',
-        estado: 'Pago Completado',
-        pagado: order.total,
-      },
-      { new: true }
+    if (isDigital && !req.file) {
+      return res.status(400).json({ mensaje: "Adjunta el comprobante del pago digital." });
+    }
+
+    const paymentFields = {
+      metodoPago: isCash ? "Efectivo" : "Transferencia/Pago Móvil",
+      monedaPago: currency,
+      montoRecibido: settlement.amountReceived,
+      tasaCambioPago: settlement.exchangeRate,
+      pagado: settlement.amountUSD,
+      estado: "Pago Completado",
+    };
+
+    if (isDigital) {
+      const result = await uploadToCloudinary(req.file.buffer);
+      paymentFields.comprobanteUrl = result.secure_url;
+    }
+
+    const pedido = await Order.findOneAndUpdate(
+      { _id: req.params.id, estado: { $nin: ["Pago Completado", "Cancelado"] } },
+      { $set: paymentFields },
+      { new: true, runValidators: true }
     );
 
     if (!pedido) {
-      return res.status(404).json({ mensaje: "Pedido no encontrado" });
+      const currentOrder = await Order.findById(req.params.id).select("estado");
+      if (!currentOrder) return res.status(404).json({ mensaje: "Pedido no encontrado" });
+      return res.status(409).json({
+        mensaje: currentOrder.estado === "Cancelado"
+          ? "No se puede registrar un pago para un pedido cancelado."
+          : "Este pedido ya figura como pagado.",
+      });
     }
 
     emitReceiptUploaded(pedido);
     res.json(pedido);
   } catch (error) {
-    console.error("Error en uploadReceipt:", error);
+    console.error("Error en registerPayment:", error);
     res.status(500).json({
-      mensaje: "Error al subir el comprobante",
+      mensaje: "Error al registrar el pago",
       error: error.message || "Error desconocido",
     });
   }
 }
+
+export const uploadReceipt = registerPayment;
 
 export async function deleteOrder(req, res) {
   try {
@@ -264,7 +305,9 @@ export async function deleteOrder(req, res) {
 
     if (!pedidoEliminado) {
       return res.status(404).json({ mensaje: "Pedido no encontrado" });
+
     }
+    emitOrderDeleted(pedidoEliminado);
 
     res.json({ mensaje: "Pedido eliminado exitosamente" });
   } catch (error) {

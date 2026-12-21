@@ -6,6 +6,7 @@ import {
   createOrder,
   getAllOrders,
   updateOrder,
+  registerPayment,
   uploadReceipt,
   deleteOrder,
   // migrarCostosViejos
@@ -41,11 +42,7 @@ router.patch("/:id", protect, updateOrder);
 router.delete("/:id", protect, adminOnly, deleteOrder);
 
 // La ruta de subida de archivos también llama a su función de controlador
-router.post(
-  "/:id/upload-receipt",
-  protect,
-  upload.single("comprobante"),
-  uploadReceipt
-);
+router.post("/:id/payments", protect, upload.single("comprobante"), registerPayment);
+router.post("/:id/upload-receipt", protect, upload.single("comprobante"), uploadReceipt);
 
 export default router;

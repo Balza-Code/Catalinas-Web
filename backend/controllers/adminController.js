@@ -4,6 +4,12 @@ import Setting from '../models/Setting.js';
 import Expense from '../models/Expense.js';
 import Recipe from '../models/Recipe.js';
 
+const isLegacyCashBsPosOrder = (order) =>
+  order.metodoPago === 'Efectivo'
+  && order.monedaPago === 'Bs'
+  && order.tipoVenta === 'Venta Omnicanal'
+  && !(Number(order.tasaCambioPago) > 0);
+
 export const getAdminClientesResume = async (req, res) => {
   try {
 
@@ -295,20 +301,33 @@ export const getFinancialStats = async (req, res) => {
       }
     });
 
-    const ingresosTotales = pedidos.reduce((sum, pedido) => sum + (pedido.total || 0), 0);
-
+    let ingresosTotales = 0;
     let ingresosEfectivoUSD = 0;
     let ingresosEfectivoBs = 0;
     let ingresosDigital = 0;
 
     pedidos.forEach(pedido => {
-      const monto = pedido.total || 0;
+      const montoUSD = Number(pedido.pagado || pedido.total || 0);
+      const montoRecibido = Number(pedido.montoRecibido ?? pedido.pagado ?? pedido.total ?? 0);
+      const tieneTasaRegistrada = Number(pedido.tasaCambioPago) > 0;
+
       if (pedido.metodoPago === 'Efectivo') {
-        if (pedido.monedaPago === 'USD') ingresosEfectivoUSD += monto;
-        else if (pedido.monedaPago === 'Bs') ingresosEfectivoBs += monto;
-        else ingresosEfectivoBs += monto; // default si Efectivo pero sin moneda
+        if (pedido.monedaPago === 'Bs') {
+          if (tieneTasaRegistrada) {
+            ingresosEfectivoBs += montoRecibido;
+            ingresosTotales += montoUSD;
+          } else if (isLegacyCashBsPosOrder(pedido)) {
+            ingresosEfectivoBs += Number(pedido.total || pedido.pagado || 0);
+          } else {
+            ingresosTotales += montoUSD;
+          }
+        } else if (pedido.monedaPago === 'USD') {
+          ingresosEfectivoUSD += montoUSD;
+          ingresosTotales += montoUSD;
+        }
       } else {
-        ingresosDigital += monto;
+        ingresosDigital += montoUSD;
+        ingresosTotales += montoUSD;
       }
     });
 
@@ -323,7 +342,7 @@ export const getFinancialStats = async (req, res) => {
       } else if (gasto.metodoPago === 'Efectivo USD' || gasto.metodoPago === 'Efectivo') {
         gastosEfectivoUSD += valor;
       } else if (gasto.metodoPago === 'Efectivo Bs') {
-        gastosEfectivoBs += valor;
+        gastosEfectivoBs += Number(gasto.monto || 0);
       }
     });
 
@@ -352,12 +371,26 @@ export const getFinancialStats = async (req, res) => {
     const setting = await Setting.findOne();
     const metaSemanal = setting?.metaSemanal ?? 50;
 
-    const pedidosDetalle = pedidos.map((pedido) => ({
-      _id: pedido._id,
-      fecha: pedido.createdAt,
-      clienteNombre: pedido.clienteNombre,
-      total: pedido.total,
-    }));
+    const pedidosDetalle = pedidos.map((pedido) => {
+      const esEfectivo = pedido.metodoPago === 'Efectivo';
+      const tasaRegistrada = Number(pedido.tasaCambioPago) > 0;
+      const totalUSD = isLegacyCashBsPosOrder(pedido)
+        ? 0
+        : Number(pedido.pagado || pedido.total || 0);
+
+      return {
+        _id: pedido._id,
+        fecha: pedido.createdAt,
+        clienteNombre: pedido.clienteNombre,
+        total: pedido.total,
+        totalUSD,
+        tipoVenta: pedido.tipoVenta,
+        metodoPago: pedido.metodoPago,
+        monedaPago: pedido.monedaPago,
+        montoRecibido: pedido.montoRecibido,
+        tasaCambioPago: pedido.tasaCambioPago,
+      };
+    });
 
     res.status(200).json({
       success: true,

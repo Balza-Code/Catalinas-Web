@@ -15,9 +15,11 @@ const orderSchema = new mongoose.Schema(
         },
       },
     ],
+    // total and pagado are USD; the payment fields describe the received tender.
     total: {
       type: Number,
       required: true,
+      min: 0,
     },
     costoTotalProduccion: {
       type: Number,
@@ -27,6 +29,7 @@ const orderSchema = new mongoose.Schema(
     pagado: {
       type: Number,
       default: 0,
+      min: 0,
     },
     clienteNombre: {
       type: String,
@@ -51,6 +54,16 @@ const orderSchema = new mongoose.Schema(
       type: String,
       enum: ["Bs", "USD", "N/A"],
       default: "N/A"
+    },
+    montoRecibido: {
+      type: Number,
+      min: 0,
+      default: 0,
+    },
+    tasaCambioPago: {
+      type: Number,
+      min: 0,
+      default: null,
     },
     comprobanteUrl: {
       type: String,
