@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import useOrders from '../hooks/useOrders';
 import OrderDetailModal from '../components/OrderDetailModal';
-import { updateOrder, deleteOrder, uploadReceipt } from '../services/orderService';
+import { updateOrder, deleteOrder, registerPayment } from '../services/orderService';
 
 const tabs = [
   { id: 'porCobrar', label: 'Por Cobrar / Pendientes' },
@@ -47,7 +47,7 @@ export const HistorialDePedidosPage = () => {
   const historyOrders = useMemo(
     () =>
       orders.filter((order) =>
-        ['Pago Completado', 'Cancelado'].includes(order.estado),
+        ['Pago Completado', 'Entregado', 'Cancelado'].includes(order.estado),
       ),
     [orders],
   );
@@ -144,12 +144,14 @@ export const HistorialDePedidosPage = () => {
   const [paymentOrder, setPaymentOrder] = useState(null);
   const [paymentMethod, setPaymentMethod] = useState('Efectivo');
   const [paymentCurrency, setPaymentCurrency] = useState('USD');
+  const [exchangeRate, setExchangeRate] = useState('');
   const [paymentFile, setPaymentFile] = useState(null);
 
   const openPaymentModal = (order) => {
     setPaymentOrder(order);
     setPaymentMethod('Efectivo');
-    setPaymentCurrency(order.monedaPago || 'USD');
+    setPaymentCurrency(order.metodoPago === 'Efectivo' && order.monedaPago === 'Bs' ? 'Bs' : 'USD');
+    setExchangeRate('');
     setPaymentFile(null);
     setPaymentModalOpen(true);
   };
@@ -158,27 +160,28 @@ export const HistorialDePedidosPage = () => {
   const handlePaymentSubmit = async (e) => {
     e.preventDefault();
     if (!paymentOrder) return;
+    const isDigital = paymentMethod !== 'Efectivo';
+    if (isDigital && !paymentFile) {
+      window.alert('Seleccione un comprobante antes de continuar.');
+      return;
+    }
+    if (paymentCurrency === 'Bs' && (!Number.isFinite(Number(exchangeRate)) || Number(exchangeRate) <= 0)) {
+      window.alert('Ingresa una tasa de cambio válida para pagos en Bs.');
+      return;
+    }
+
     try {
-      if (paymentMethod === 'Efectivo') {
-        const updated = await updateOrder(paymentOrder._id, { estado: 'Pago Completado', pagado: Number(paymentOrder.total || 0), metodoPago: 'Efectivo', monedaPago: paymentCurrency });
-        replaceOrder(updated);
-      } else {
-        // Transferencia / Pago Móvil - upload comprobante
-        if (!paymentFile) {
-          window.alert('Seleccione un comprobante antes de continuar.');
-          return;
-        }
-        const fd = new FormData();
-        fd.append('comprobante', paymentFile);
-        fd.append('metodoPago', 'Transferencia/Pago Móvil');
-        fd.append('monedaPago', paymentCurrency);
-        const updated = await uploadReceipt(paymentOrder._id, fd);
-        replaceOrder(updated);
-      }
+      const fd = new FormData();
+      fd.append('metodoPago', paymentMethod);
+      fd.append('monedaPago', paymentCurrency);
+      if (paymentCurrency === 'Bs') fd.append('tasaCambioPago', exchangeRate);
+      if (isDigital) fd.append('comprobante', paymentFile);
+      const updated = await registerPayment(paymentOrder._id, fd);
+      replaceOrder(updated);
       closePaymentModal();
     } catch (err) {
       console.error('Error procesando pago:', err);
-      window.alert('No se pudo procesar el pago. Intenta nuevamente.');
+      window.alert(err.message || 'No se pudo procesar el pago. Intenta nuevamente.');
     }
   };
 
@@ -341,17 +344,37 @@ export const HistorialDePedidosPage = () => {
                 <label className="text-sm font-semibold text-slate-700 block mb-1">Método de pago</label>
                 <select value={paymentMethod} onChange={(e)=>setPaymentMethod(e.target.value)} className="w-full rounded-button border border-surface-border bg-surface-bg px-3 py-2 text-sm outline-none focus:ring-1 focus:ring-brand-500 focus:border-brand-500">
                   <option value="Efectivo">Efectivo</option>
-                  <option value="Transferencia">Transferencia / Pago Móvil</option>
+                  <option value="Transferencia/Pago Móvil">Transferencia / Pago Móvil</option>
                 </select>
               </div>
 
               <div>
-                <label className="text-sm font-semibold text-slate-700 block mb-1">Moneda</label>
+                <label className="text-sm font-semibold text-slate-700 block mb-1">Moneda recibida</label>
                 <select value={paymentCurrency} onChange={(e)=>setPaymentCurrency(e.target.value)} className="w-full rounded-button border border-surface-border bg-surface-bg px-3 py-2 text-sm outline-none focus:ring-1 focus:ring-brand-500 focus:border-brand-500">
                   <option value="USD">USD</option>
                   <option value="Bs">Bs</option>
                 </select>
               </div>
+
+              {paymentCurrency === 'Bs' && (
+                <div className="mt-2">
+                  <label className="text-sm font-semibold text-slate-700 block mb-1">Tasa de cambio (Bs por USD)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={exchangeRate}
+                    onChange={(event) => setExchangeRate(event.target.value)}
+                    className="w-full rounded-button border border-surface-border bg-surface-bg px-3 py-2 text-sm"
+                    placeholder="Ej. 40.00"
+                  />
+                  <p className="mt-1 text-xs text-slate-500">
+                    Monto a recibir: {Number(exchangeRate) > 0
+                      ? `Bs ${(Number(paymentOrder.total || 0) * Number(exchangeRate)).toFixed(2)}`
+                      : 'Ingresa la tasa para calcular'}
+                  </p>
+                </div>
+              )}
 
               {paymentMethod !== 'Efectivo' && (
                 <div className="bg-surface-bg p-4 rounded-card border border-dashed border-surface-border mt-2">

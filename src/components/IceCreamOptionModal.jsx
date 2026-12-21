@@ -48,6 +48,7 @@ export default function IceCreamOptionModal({
       categoria: 'helados',
       precio: unitPrice,
       cantidad,
+      costoProduccion: product.costoProduccion,
       imageUrl: product.imageUrl,
     };
     onAddToCart(itemToAdd);

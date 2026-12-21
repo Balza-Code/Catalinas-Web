@@ -78,6 +78,7 @@ export default function CustomerStorefront({ catalinas = [], onOrderPlace, initi
         categoria: item.categoria || 'catalinas',
         precio: item.precio,
         cantidad: item.cantidad,
+        costoProduccion: item.costoProduccion,
       })),
       total: parseFloat(totalUSD.toFixed(2)),
       tipoVenta: "Pedido Online",

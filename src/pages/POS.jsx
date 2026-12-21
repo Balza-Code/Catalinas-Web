@@ -30,10 +30,7 @@ export default function POS() {
   const [isCreatingCliente, setIsCreatingCliente] = useState(false);
   const [isRegisteringClient, setIsRegisteringClient] = useState(false);
   const [pedidoEstado, setPedidoEstado] = useState("Pendiente");
-  const [pagoEstado, setPagoEstado] = useState("Pendiente de Pago");
   const [notas, setNotas] = useState("");
-
-  const isDigitalPayment = metodoPago === "Transferencia/Pago Móvil";
 
   const normalizeText = (value) =>
     value
@@ -92,7 +89,10 @@ export default function POS() {
   };
 
   const totalUSD = cart.reduce((acc, item) => acc + item.precio * item.cantidad, 0);
-  const totalBs = tasaCambio ? (totalUSD * parseFloat(tasaCambio)).toFixed(2) : 0;
+  const parsedExchangeRate = Number(tasaCambio);
+  const totalBs = tasaCambio && Number.isFinite(parsedExchangeRate) && parsedExchangeRate > 0
+    ? (totalUSD * parsedExchangeRate).toFixed(2)
+    : null;
   const totalItems = cart.reduce((acc, item) => acc + item.cantidad, 0);
 
   const normalizedSearch = normalizeText(clienteSearch);
@@ -154,13 +154,10 @@ export default function POS() {
       showModal({ title: "Carrito vacío", message: "Debes agregar productos para la venta." });
       return;
     }
-    if (!isDigitalPayment && moneda === "Bs" && (!tasaCambio || isNaN(tasaCambio) || parseFloat(tasaCambio) <= 0)) {
+    if (moneda === "Bs" && (!Number.isFinite(parsedExchangeRate) || parsedExchangeRate <= 0)) {
       showModal({ title: "Tasa requerida", message: "Ingresa una tasa de cambio válida para operaciones en Bs." });
       return;
     }
-
-    const effectiveMoneda = isDigitalPayment ? "USD" : moneda;
-    const totalFinal = effectiveMoneda === "Bs" ? parseFloat(totalBs) : parseFloat(totalUSD.toFixed(2));
 
     const orderData = {
       clienteNombre: selectedClienteName || "Consumidor Final",
@@ -172,15 +169,14 @@ export default function POS() {
         categoria: item.categoria || 'catalinas',
         precio: item.precio,
         cantidad: item.cantidad,
+        costoProduccion: item.costoProduccion,
       })),
-      total: totalFinal,
+      total: parseFloat(totalUSD.toFixed(2)),
       tipoVenta: "Venta Omnicanal",
-      estadoPedido: pedidoEstado,
-      estadoPago: pagoEstado,
-      pagado: pagoEstado === "Pago Completado" ? totalFinal : 0,
+      estado: pedidoEstado,
+      pagado: 0,
       metodoPago,
-      monedaPago: effectiveMoneda,
-      tasaCambio: !isDigitalPayment && effectiveMoneda === "Bs" ? parseFloat(tasaCambio) : undefined,
+      monedaPago: moneda,
       notas,
     };
 
@@ -190,14 +186,15 @@ export default function POS() {
       setCart([]);
       setIsMobileCartOpen(false);
       setPedidoEstado("Pendiente");
-      setPagoEstado("Pendiente de Pago");
+      setTasaCambio("");
       setNotas("");
       setSelectedClienteId("");
       setSelectedClienteName("Consumidor Final");
     } catch (error) {
-      showModal({ title: "Venta Guardada", message: "La venta se ha procesado con éxito." });
-      setCart([]);
-      setIsMobileCartOpen(false);
+      showModal({
+        title: "Error al registrar venta",
+        message: error.message || "No se pudo registrar la venta. Inténtalo de nuevo.",
+      });
     }
   };
 
@@ -420,12 +417,7 @@ export default function POS() {
               <select
                 value={metodoPago}
                 onChange={(e) => {
-                  const selectedMethod = e.target.value;
-                  setMetodoPago(selectedMethod);
-                  if (selectedMethod === "Transferencia/Pago Móvil") {
-                    setMoneda("USD");
-                    setTasaCambio("");
-                  }
+                  setMetodoPago(e.target.value);
                 }}
                 className="mt-2 w-full rounded-button border border-surface-border bg-surface-bg px-3 py-2 text-sm text-gray-700 focus:ring-1 focus:ring-brand-500 focus:border-brand-500 outline-none"
               >
@@ -443,13 +435,33 @@ export default function POS() {
                   USD
                 </button>
                 <button
-                  className={`flex-1 py-2 text-sm font-bold transition ${moneda === "Bs" ? "bg-brand-500 text-white" : "bg-surface-bg text-gray-600"} ${isDigitalPayment ? 'cursor-not-allowed opacity-50' : 'hover:bg-surface-border'}`}
-                  onClick={() => !isDigitalPayment && setMoneda("Bs")}
-                  disabled={isDigitalPayment}
+                  className={`flex-1 py-2 text-sm font-bold transition ${moneda === "Bs" ? "bg-brand-500 text-white" : "bg-surface-bg text-gray-600 hover:bg-surface-border"}`}
+                  onClick={() => setMoneda("Bs")}
                 >
                   Bs
                 </button>
               </div>
+              {moneda === "Bs" && (
+                <div className="mt-3 space-y-2">
+                  <label className="block text-xs font-semibold text-gray-600" htmlFor="pos-exchange-rate">
+                    Tasa de cambio (Bs por USD)
+                  </label>
+                  <input
+                    id="pos-exchange-rate"
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={tasaCambio}
+                    onChange={(event) => setTasaCambio(event.target.value)}
+                    className="w-full rounded-button border border-surface-border bg-surface-bg px-3 py-2 text-sm outline-none focus:ring-1 focus:ring-brand-500"
+                    placeholder="Ej. 40.00"
+                  />
+                  <p className="text-xs font-semibold text-slate-600">
+                    Total de referencia: {totalBs ? `Bs ${totalBs}` : "Ingresa la tasa para calcular"}
+                  </p>
+                  <p className="text-xs text-slate-500">El pedido y los reportes se guardan en USD. La moneda seleccionada se conserva; el pago se registra al confirmarlo.</p>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -457,7 +469,12 @@ export default function POS() {
         <div className="mt-auto sticky bottom-0 bg-surface-card border-t border-surface-border p-4 shadow-[0_-10px_15px_-3px_rgba(0,0,0,0.05)] z-10">
           <div className="flex items-center justify-between mb-4">
             <span className="text-gray-500 font-bold">Total</span>
-            <div className="text-3xl font-black text-gray-800">${totalUSD.toFixed(2)}</div>
+            <div className="text-right">
+              <div className="text-3xl font-black text-gray-800">${totalUSD.toFixed(2)}</div>
+              {moneda === "Bs" && totalBs && (
+                <div className="text-sm font-semibold text-gray-500">Referencia: Bs {totalBs}</div>
+              )}
+            </div>
           </div>
           <button
             onClick={handleProcessSale}
