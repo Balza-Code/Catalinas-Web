@@ -1,13 +1,15 @@
 import { useState } from "react";
-import { uploadReceipt } from "../services/orderService";
+import { registerPayment } from "../services/orderService";
 import { useModal } from "../context/ModalContext";
 
 const UploadReceiptForm = ({ orderId, onReceiptUploaded }) => {
   const [file, setFile] = useState(null);
   const [metodoPago, setMetodoPago] = useState("Transferencia/Pago Móvil");
-  const [monedaPago, setMonedaPago] = useState("Bs");
+  const [monedaPago, setMonedaPago] = useState("USD");
+  const [tasaCambioPago, setTasaCambioPago] = useState("");
   const [uploading, setUploading] = useState(false);
   const { showModal } = useModal();
+  const isDigitalPayment = metodoPago !== "Efectivo";
 
   const copyToClipboard = async (text) => {
     try {
@@ -22,23 +24,24 @@ const UploadReceiptForm = ({ orderId, onReceiptUploaded }) => {
   const handleSubmit = async (event) => {
     event.preventDefault();
 
-    if (metodoPago !== "Efectivo" && !file) {
+    if (isDigitalPayment && !file) {
       showModal({ title: 'Archivo faltante', message: 'Por favor, selecciona un archivo.' });
+      return;
+    }
+    if (monedaPago === "Bs" && (!Number.isFinite(Number(tasaCambioPago)) || Number(tasaCambioPago) <= 0)) {
+      showModal({ title: 'Tasa requerida', message: 'Ingresa una tasa de cambio válida para pagos en Bs.' });
       return;
     }
 
     setUploading(true);
     const formData = new FormData();
     formData.append("metodoPago", metodoPago);
-
-    if (metodoPago === "Efectivo") {
-      formData.append("monedaPago", monedaPago);
-    } else {
-      formData.append("comprobante", file);
-    }
+    formData.append("monedaPago", monedaPago);
+    if (monedaPago === "Bs") formData.append("tasaCambioPago", tasaCambioPago);
+    if (isDigitalPayment) formData.append("comprobante", file);
 
     try {
-      const updatedOrder = await uploadReceipt(orderId, formData);
+      const updatedOrder = await registerPayment(orderId, formData);
       showModal({ 
         title: 'Éxito', 
         message: metodoPago === 'Efectivo' ? '¡Pago en efectivo reportado!' : '¡Comprobante subido!' 
@@ -118,7 +121,7 @@ const UploadReceiptForm = ({ orderId, onReceiptUploaded }) => {
 
       <div className="rounded-3xl bg-amber-50 p-4">
         <h3 className="text-xl font-bold text-slate-900">2. Sube tu comprobante</h3>
-        <p className="mt-2 text-sm text-slate-700">Selecciona el método de pago y adjunta tu comprobante para confirmar.</p>
+        <p className="mt-2 text-sm text-slate-700">Registra la moneda recibida; para pagos digitales adjunta el comprobante.</p>
 
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <div>
@@ -133,19 +136,34 @@ const UploadReceiptForm = ({ orderId, onReceiptUploaded }) => {
             </select>
           </div>
 
-          {metodoPago === "Efectivo" ? (
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Moneda recibida</label>
+            <select
+              value={monedaPago}
+              onChange={(e) => setMonedaPago(e.target.value)}
+              className="w-full border border-slate-300 rounded-2xl px-4 py-3 text-base focus:outline-none focus:ring-2 focus:ring-amber-200"
+            >
+              <option value="USD">USD</option>
+              <option value="Bs">Bs</option>
+            </select>
+          </div>
+
+          {monedaPago === "Bs" && (
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Moneda</label>
-              <select
-                value={monedaPago}
-                onChange={(e) => setMonedaPago(e.target.value)}
-                className="w-full border border-slate-300 rounded-2xl px-4 py-3 text-base focus:outline-none focus:ring-2 focus:ring-amber-200"
-              >
-                <option value="Bs">Bolívares (Bs)</option>
-                <option value="USD">Dólares (USD)</option>
-              </select>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Tasa de cambio (Bs por USD)</label>
+              <input
+                type="number"
+                min="0"
+                step="any"
+                value={tasaCambioPago}
+                onChange={(e) => setTasaCambioPago(e.target.value)}
+                className="w-full border border-slate-300 rounded-2xl px-4 py-3 text-base"
+                placeholder="Ej. 40.00"
+              />
             </div>
-          ) : (
+          )}
+
+          {isDigitalPayment && (
             <div className="sm:col-span-2">
               <label className="block text-sm font-medium text-slate-700 mb-1">Comprobante</label>
               <input

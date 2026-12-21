@@ -12,6 +12,9 @@ const formatCurrency = (value) => {
   });
 };
 
+const formatBs = (value) =>
+  `Bs ${Number(value || 0).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
 const META_BATIDORA = 150; // USD (Ajustable)
 
 export default function FinancialDashboard() {
@@ -45,7 +48,7 @@ export default function FinancialDashboard() {
 
   const handleOpenSalesDetails = () => {
     const pedidos = Array.isArray(stats.pedidos) ? stats.pedidos : [];
-    const totalPedidos = pedidos.reduce((sum, pedido) => sum + (Number(pedido.total) || 0), 0);
+    const totalPedidos = Number(stats.ingresosTotales || 0);
 
     showModal({
       title: 'Desglose de Ventas',
@@ -72,7 +75,22 @@ export default function FinancialDashboard() {
                         })}
                       </td>
                       <td className="px-4 py-3 text-slate-700">{pedido.clienteNombre || 'Cliente anónimo'}</td>
-                      <td className="px-4 py-3 text-slate-700">{formatCurrency(pedido.total)}</td>
+                      <td className="px-4 py-3 text-slate-700">
+                        {pedido.metodoPago === 'Efectivo' && pedido.monedaPago === 'Bs'
+                            && pedido.tipoVenta === 'Venta Omnicanal' && !Number(pedido.tasaCambioPago)
+                            ? formatBs(pedido.total)
+                            : pedido.metodoPago === 'Efectivo' && !['USD', 'Bs'].includes(pedido.monedaPago)
+                          ? 'Moneda sin registrar'
+                            : formatCurrency(pedido.totalUSD)}
+                        {pedido.monedaPago === 'Bs' && Number(pedido.tasaCambioPago) > 0 && (
+                          <span className="block text-xs text-slate-500">
+                            Recibido: {formatBs(pedido.montoRecibido)} · Tasa {pedido.tasaCambioPago}
+                          </span>
+                        )}
+                        {pedido.metodoPago === 'Efectivo' && pedido.monedaPago === 'Bs'
+                            && pedido.tipoVenta !== 'Venta Omnicanal' && !Number(pedido.tasaCambioPago)
+                            && <span className="block text-xs text-slate-500">Monto Bs y tasa no registrados</span>}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -233,7 +251,7 @@ export default function FinancialDashboard() {
             <div className="flex justify-between items-start">
               <p className="text-sm uppercase tracking-[0.25em] text-slate-400">💸 Físico Bs</p>
             </div>
-            <p className="mt-4 text-3xl font-semibold text-slate-900">{formatCurrency(stats.caja?.efectivoBs)}</p>
+            <p className="mt-4 text-3xl font-semibold text-slate-900">{formatBs(stats.caja?.efectivoBs)}</p>
           </div>
 
           {/* Digital / Banco */}

@@ -163,7 +163,7 @@ export default function ExpenseForm({ onExpenseCreated }) {
          </div>
          <div className="bg-surface-bg p-3 rounded-card text-center border border-surface-border shadow-sm">
            <p className="text-[10px] text-slate-500 uppercase tracking-widest font-bold mb-1">Físico Bs</p>
-           <p className="font-black text-slate-800 text-lg">${Number(stats.caja?.efectivoBs || 0).toFixed(2)}</p>
+           <p className="font-black text-slate-800 text-lg">Bs {Number(stats.caja?.efectivoBs || 0).toFixed(2)}</p>
          </div>
          <div className="bg-surface-bg p-3 rounded-card text-center border border-surface-border shadow-sm">
            <p className="text-[10px] text-slate-500 uppercase tracking-widest font-bold mb-1">Digital</p>
