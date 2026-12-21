@@ -71,3 +71,16 @@ export const emitOrderStatusChanged = (order) => {
     });
   }
 };
+
+export const emitOrderDeleted = (order) => {
+  if (io) {
+    io.emit('order:deleted', {
+      id: `${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      type: 'ORDER_DELETED',
+      title: 'Pedido eliminado',
+      message: `Se eliminó el pedido de ${order?.clienteNombre || order?.user?.nombre || 'Cliente'}.`,
+      order,
+      timestamp: new Date().toISOString(),
+    });
+  }
+};

@@ -102,12 +102,22 @@ export const NotificationProvider = ({ children }) => {
       setIsConnected(false);
     });
 
-    // Escuchar eventos de backend
-    socket.on('order:created', (data) => addNotification(data));
-    socket.on('receipt:uploaded', (data) => addNotification(data));
-    socket.on('order:updated', (data) => addNotification(data));
+    // Escuchar eventos de backend y refrescar la lista solo cuando cambia un pedido
+    const handleOrderEvent = (data) => {
+      addNotification(data);
+      window.dispatchEvent(new CustomEvent('orders:changed'));
+    };
+
+    socket.on('order:created', handleOrderEvent);
+    socket.on('receipt:uploaded', handleOrderEvent);
+    socket.on('order:updated', handleOrderEvent);
+    socket.on('order:deleted', handleOrderEvent);
 
     return () => {
+      socket.off('order:created', handleOrderEvent);
+      socket.off('receipt:uploaded', handleOrderEvent);
+      socket.off('order:updated', handleOrderEvent);
+      socket.off('order:deleted', handleOrderEvent);
       socket.disconnect();
     };
   }, [addNotification]);
