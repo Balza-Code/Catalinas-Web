@@ -53,7 +53,9 @@ export const createOrder = async (orderData) => {
     headers: getAuthHeaders(),
     body: JSON.stringify(orderData),
   });
-  if (!response.ok) throw new Error("Error al crear el pedido");
+  if (!response.ok) {
+    throw new Error(`Error al crear el pedido (status ${response.status})`);
+  }
   const createdOrder = await response.json();
   emitOrdersChanged();
   return createdOrder;
@@ -80,22 +82,28 @@ export const updateOrder = async (id, updateData) => {
   return updatedOrder;
 };
 
-// Funcion Especial
-// Esta es diferente porque usa FormData
-export const uploadReceipt = async (orderId, formData) => {
-  const response = await fetch(`${API_URL}/${orderId}/upload-receipt`, {
+export const registerPayment = async (orderId, formData) => {
+  const response = await fetch(`${API_URL}/${orderId}/payments`, {
     method: 'POST',
-    // For FormData we must NOT set Content-Type manually; the browser
-    // will set the correct multipart/form-data boundary.
-    // Pass `true` to getAuthHeaders so it only adds the Authorization header.
     headers: getAuthHeaders(true),
     body: formData
   });
-  if (!response.ok) throw new Error('Error al subir el comprobante');
+  if (!response.ok) {
+    let errMsg = `Error al registrar el pago (status ${response.status})`;
+    try {
+      const data = await response.json();
+      if (data?.mensaje) errMsg = data.mensaje;
+    } catch (error) {
+      console.error('Error leyendo respuesta de registro de pago:', error);
+    }
+    throw new Error(errMsg);
+  }
   const updatedOrder = await response.json();
   emitOrdersChanged();
   return updatedOrder;
 };
+
+export const uploadReceipt = registerPayment;
 
 export const deleteOrder = async (id) => {
   const response = await fetch(`${API_URL}/${id}`, {

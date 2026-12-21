@@ -7,46 +7,61 @@ const useOrders = () => {
 
   useEffect(() => {
     let isCancelled = false;
+    let inFlight = null;
+    let refreshTimer = null;
+    let isInitialLoad = true;
 
     const loadOrders = async () => {
+      if (inFlight) return inFlight;
+
       try {
-        setLoading(true);
-        const data = await getOrders();
+        if (isInitialLoad) setLoading(true);
+        inFlight = getOrders();
+        const data = await inFlight;
         if (!isCancelled) {
           setOrders(data);
         }
       } catch (error) {
         console.error(error);
       } finally {
+        inFlight = null;
+        isInitialLoad = false;
         if (!isCancelled) {
           setLoading(false);
         }
       }
     };
 
-    loadOrders();
+    void loadOrders();
 
-    const handleOrdersChanged = () => {
-      loadOrders();
+    const scheduleRefresh = () => {
+      if (refreshTimer) window.clearTimeout(refreshTimer);
+      refreshTimer = window.setTimeout(() => {
+        void loadOrders();
+      }, 100);
     };
 
-    const intervalId = typeof window !== "undefined"
-      ? window.setInterval(() => {
-          loadOrders();
-        }, 10000)
-      : null;
+    const handleOrdersChanged = () => {
+      scheduleRefresh();
+    };
+
+    const handlePageReturn = () => {
+      if (document.visibilityState === "visible") scheduleRefresh();
+    };
 
     if (typeof window !== "undefined") {
       window.addEventListener("orders:changed", handleOrdersChanged);
+      window.addEventListener("focus", handleOrdersChanged);
+      document.addEventListener("visibilitychange", handlePageReturn);
     }
 
     return () => {
       isCancelled = true;
-      if (intervalId) {
-        window.clearInterval(intervalId);
-      }
+      if (refreshTimer) window.clearTimeout(refreshTimer);
       if (typeof window !== "undefined") {
         window.removeEventListener("orders:changed", handleOrdersChanged);
+        window.removeEventListener("focus", handleOrdersChanged);
+        document.removeEventListener("visibilitychange", handlePageReturn);
       }
     };
   }, []);
